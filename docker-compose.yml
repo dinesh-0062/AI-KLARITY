@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ai_klarity
+      POSTGRES_USER: ai_klarity
+      POSTGRES_PASSWORD: local_dev_only
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai_klarity -d ai_klarity"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      AI_MODE: mock
+      DATABASE_URL: postgresql+psycopg://ai_klarity:local_dev_only@postgres:5432/ai_klarity
+      CORS_ORIGINS: '["http://localhost:5173"]'
+      MAX_UPLOAD_MB: 5
+      SANDBOX_SOCKET_PATH: /run/sandbox/runner.sock
+    ports:
+      - "8000:8000"
+    volumes:
+      - sandbox_socket:/run/sandbox
+    depends_on:
+      postgres:
+        condition: service_healthy
+      sandbox:
+        condition: service_healthy
+
+  sandbox:
+    build: ./backend/sandbox
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=256m,mode=1777
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+      - KILL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 2.0
+    pids_limit: 64
+    volumes:
+      - sandbox_socket:/run/sandbox
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.socket(socket.AF_UNIX); s.connect('/run/sandbox/runner.sock'); s.close()"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  frontend:
+    build: ./frontend/frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  sandbox_socket:

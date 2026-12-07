@@ -1,0 +1,74 @@
+:root {
+  --brand: #4f46e5;
+  --brand-dark: #3730a3;
+}
+
+body {
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: #fff;
+  color: #1f2937;
+}
+
+/* Left brand panel */
+.auth-brand {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 55%, #2563eb 100%);
+  color: #fff;
+  padding: 56px 64px;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.auth-brand h2 { font-weight: 700; line-height: 1.25; }
+.auth-feature { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 20px; }
+.auth-feature i {
+  width: 40px; height: 40px; flex-shrink: 0;
+  display: grid; place-items: center;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 10px; font-size: 1.1rem;
+}
+.auth-feature p { margin: 0; opacity: 0.85; font-size: 0.9rem; }
+
+/* Right form panel */
+.auth-card { max-width: 420px; }
+.auth-logo { font-weight: 700; font-size: 1.25rem; color: var(--brand); }
+
+.btn-brand {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+.btn-brand:hover, .btn-brand:focus {
+  background: var(--brand-dark);
+  border-color: var(--brand-dark);
+  color: #fff;
+}
+.btn-brand:disabled { background: var(--brand); border-color: var(--brand); opacity: 0.65; }
+
+.btn-google {
+  background: #fff;
+  border: 1px solid #dadce0;
+  color: #3c4043;
+  font-weight: 500;
+}
+.btn-google:hover { background: #f8f9fa; border-color: #c6c9cc; color: #3c4043; }
+
+.auth-link { color: var(--brand); text-decoration: none; font-weight: 500; }
+.auth-link:hover { text-decoration: underline; color: var(--brand-dark); }
+
+.auth-divider {
+  display: flex; align-items: center; gap: 12px;
+  color: #6b7280; font-size: 0.85rem; margin: 20px 0;
+}
+.auth-divider::before, .auth-divider::after {
+  content: ""; flex: 1; height: 1px; background: #e5e7eb;
+}
+
+.form-control:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 0.2rem rgba(79, 70, 229, 0.15);
+}
+.form-check-input:checked { background-color: var(--brand); border-color: var(--brand); }
+
+/* Password strength */
+.strength-bars { display: flex; gap: 6px; }
+.strength-bars span { flex: 1; height: 4px; border-radius: 2px; background: #e5e7eb; }
