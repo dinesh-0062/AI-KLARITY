@@ -1,0 +1,28 @@
+services:
+  mongodb:
+    image: mongo:8
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+
+  backend:
+    build: ./backend
+    environment:
+      AI_MODE: mock
+      DATABASE_URL: sqlite:////tmp/ai_klarity.db
+      CORS_ORIGINS: '["http://localhost:5173"]'
+      MAX_UPLOAD_MB: 5
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mongodb
+
+  frontend:
+    build: ./frontend/frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  mongo_data:

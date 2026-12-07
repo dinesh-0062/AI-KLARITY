@@ -1,67 +1,40 @@
 from fastapi import FastAPI
-from app.routes import resume
-from app.routes import auth
-from app.routes import users
-from app.routes import test
-from app.routes import interview
 from fastapi.middleware.cors import CORSMiddleware
-from app.core import cloudinary
+from fastapi.responses import JSONResponse
 
-app = FastAPI(
-    title="AI Klarity API",
-    version="0.1.0"
-)
-#cores middleware
+from app.api.v1 import auth, resumes
+from app.core.config import settings
+
+app = FastAPI(title="AI-KLARITY API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://ai-klarity-4oia.vercel.app"
-    ],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
-@app.get("/")
-async def root():
-    return {
-        "message": "AI Klarity API Running"
-    }
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
 
 
-# Authentication Routes
-app.include_router(
-    auth.router,
-    prefix="/auth",
-    tags=["Authentication"]
-)
+@app.get("/health", tags=["health"])
+async def health():
+    return JSONResponse({"status": "ok", "ai_mode": settings.AI_MODE})
 
-# User Routes
-app.include_router(
-    users.router,
-    prefix="/users",
-    tags=["Users"]
-)
 
-# Test Routes
-app.include_router(
-    test.router,
-    tags=["Testing"]
-)
-# for resume
-app.include_router(
-    resume.router,
-    prefix="/resumes",
-    tags=["Resumes"]
-)
+@app.get("/ready", tags=["health"])
+async def ready():
+    # Database connectivity will be added with the database adapter migration.
+    return {"status": "ready", "checks": {"api": "ok"}}
 
-#for interview
-app.include_router(
-    interview.router,
-    prefix="/interview",
-    tags=["Interview"]
-)
- 
+
+app.include_router(auth.router, prefix="/api/v1")
+app.include_router(resumes.router, prefix="/api/v1")
