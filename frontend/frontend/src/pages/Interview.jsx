@@ -1,147 +1,65 @@
-import { useEffect, useRef, useState } from "react";
-import ScoreRing from "../components/ScoreRing";
-import { ROLES, QUESTIONS } from "../data/mock";
+import { useEffect, useState } from "react";
+import api from "../lib/api";
+import VoiceAnswer from "../components/VoiceAnswer";
 
-// MOCK scoring: sirf answer ki length se. Real LLM feedback backend se aayega.
-function mockEvaluate(answer) {
-  const words = answer.trim().split(/\s+/).filter(Boolean).length;
-  const score = Math.min(10, 3 + Math.floor(words / 10));
-  const feedback =
-    score >= 8 ? "Detailed and well explained."
-    : score >= 6 ? "Good answer. Add a concrete example to strengthen it."
-    : "Too brief. Explain the concept step by step with an example.";
-  return { score, feedback };
-}
+const initial = { role: "", level: "Intermediate", interview_type: "mixed", duration_minutes: 15, difficulty: "medium", persona: "neutral", mode: "text" };
+const label = (x) => x.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 export default function Interview() {
-  const [stage, setStage] = useState("setup"); // setup | session | report
-  const [roleId, setRoleId] = useState(ROLES[0].id);
-  const [count, setCount] = useState(5);
-  const [questions, setQuestions] = useState([]);
-  const [index, setIndex] = useState(0);
-  const [answer, setAnswer] = useState("");
-  const [turns, setTurns] = useState([]);
-  const endRef = useRef(null);
-
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [turns, index]);
-
-  const start = () => {
-    setQuestions(QUESTIONS[roleId].slice(0, count));
-    setIndex(0);
-    setTurns([]);
-    setAnswer("");
-    setStage("session");
-  };
-
-  const submit = () => {
-    if (!answer.trim()) return;
-    const { score, feedback } = mockEvaluate(answer);
-    const next = [...turns, { q: questions[index], a: answer.trim(), score, feedback }];
-    setTurns(next);
-    setAnswer("");
-    if (index + 1 >= questions.length) setStage("report");
-    else setIndex(index + 1);
-  };
-
-  const restart = () => setStage("setup");
-
-  if (stage === "setup") {
-    return (
-      <>
-        <h1 className="h3 fw-bold mb-1">Mock interview</h1>
-        <p className="text-secondary mb-4">Practice questions tailored to your target role.</p>
-        <div className="card-soft" style={{ maxWidth: 520 }}>
-          <label htmlFor="role" className="form-label fw-medium">Role</label>
-          <select id="role" className="form-select form-select-lg mb-3" value={roleId}
-            onChange={(e) => setRoleId(e.target.value)}>
-            {ROLES.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
-
-          <label htmlFor="count" className="form-label fw-medium">Number of questions</label>
-          <select id="count" className="form-select form-select-lg mb-4" value={count}
-            onChange={(e) => setCount(Number(e.target.value))}>
-            {[3, 5].map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-
-          <button className="btn btn-brand btn-lg w-100" onClick={start}>
-            <i className="bi bi-play-fill me-1" /> Start interview
-          </button>
-        </div>
-      </>
-    );
-  }
-
-  if (stage === "session") {
+  const [form, setForm] = useState(initial); const [sessions, setSessions] = useState([]);
+  const [session, setSession] = useState(null); const [report, setReport] = useState(null);
+  const [answer, setAnswer] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const activeTurn = session?.turns?.find((t) => t.status === "active");
+  const load = async () => { try { const { data } = await api.get("/api/v1/interviews"); setSessions(data); } catch { setError("Could not load your interviews. Retry the page."); } };
+  useEffect(() => { let active = true; api.get("/api/v1/interviews").then(({ data }) => { if (active) setSessions(data); }).catch(() => { if (active) setError("Could not load your interviews. Retry the page."); }); return () => { active = false; }; }, []);
+  const run = async (fn) => { setBusy(true); setError(""); try { await fn(); } catch (e) { setError(e.response?.data?.detail || "Request failed. Your saved progress is unchanged; retry."); } finally { setBusy(false); } };
+  const start = () => run(async () => { const { data } = await api.post("/api/v1/interviews", form); setSession(data); setReport(null); setAnswer(""); });
+  const submit = (capture = null) => run(async () => {
+    const { data } = await api.post(`/api/v1/interviews/${session.id}/answers`, { turn_id: activeTurn.id, answer });
+    setSession(data.session); setAnswer("");
+    if (capture?.metrics) {
+      const payload = new FormData(); payload.append("metrics", JSON.stringify(capture.metrics)); payload.append("retain_audio", String(capture.retainAudio));
+      if (capture.retainAudio) { payload.append("retention_days", String(capture.retentionDays)); if (capture.blob) payload.append("audio", capture.blob, "interview-audio.webm"); }
+      await api.post(`/api/v1/interviews/${session.id}/turns/${activeTurn.id}/voice`, payload);
+    }
+    if (data.report) { const latest = await api.get(`/api/v1/interviews/${session.id}/report`); setReport(latest.data); }
+  });
+  const open = (s) => run(async () => { const { data } = await api.get(`/api/v1/interviews/${s.id}`); setSession(data); setReport(null); if (data.status === "completed") { const res = await api.get(`/api/v1/interviews/${s.id}/report`); setReport(res.data); } });
+  const pause = () => run(async () => { await api.post(`/api/v1/interviews/${session.id}/pause`); setSession(null); await load(); });
+  const resume = (s) => run(async () => { const { data } = await api.post(`/api/v1/interviews/${s.id}/resume`); setSession(data); });
+  const retry = (turn) => run(async () => { const { data } = await api.post(`/api/v1/interviews/${session.id}/turns/${turn.id}/retry`); setSession(data); setReport(null); setAnswer(""); });
+  const deleteAudio = (turn) => run(async () => { await api.delete(`/api/v1/interviews/${session.id}/turns/${turn.id}/voice/audio`); const { data } = await api.get(`/api/v1/interviews/${session.id}/report`); setReport(data); });
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  if (report) return <><h1 className="h3 fw-bold">Interview report</h1><p className="text-secondary">{report.role} · deterministic mock rubric</p><div className="card-soft mb-3"><div className="display-6 fw-bold">{report.overall_rating}/10</div><p>{report.overall_explanation}</p><p className="mb-0">{report.comparison}</p></div><div className="row g-3 mb-3">{[["Strengths",report.strengths],["Practice next",report.weaknesses],["7-day plan",report.improvement_plan]].map(([title,items])=><div className="col-lg-4" key={title}><section className="card-soft h-100"><h2 className="h5">{title}</h2><ul>{items.map((x,i)=><li key={i}>{x}</li>)}</ul></section></div>)}</div>{report.turns.filter(t=>t.is_scored&&t.answer).map(t=><section className="card-soft mb-3" key={t.id}><div className="d-flex justify-content-between"><strong>{t.question}</strong><span>{t.overall_score}/10</span></div><p className="text-secondary">{t.answer}</p><p>{t.score_explanation}</p><p>Content feedback: {t.feedback}</p>{t.better_answer&&<p><strong>Template:</strong> {t.better_answer}</p>}{t.voice_metrics&&<div className="border rounded p-3 mt-3"><strong>Delivery analysis (estimated)</strong><p className="mb-1">{t.voice_metrics.words_per_minute} words/min · {t.voice_metrics.filler_count} fillers · {t.voice_metrics.pause_count} pauses (average {t.voice_metrics.average_pause_ms} ms) · volume consistency {t.voice_metrics.volume_consistency == null ? "unavailable" : `${t.voice_metrics.volume_consistency}%`}</p><p className="mb-1">Clarity estimate {t.voice_metrics.clarity_estimate}/10 · confidence cue estimate {t.voice_metrics.confidence_estimate}/10. Tone feedback is an estimate based on transcript and timing; it is not a direct assessment.</p>{t.voice_metrics.audio_consent&&<div className="small mb-2">Audio retention consent recorded; {t.voice_metrics.audio_deleted_at ? "audio deleted" : t.voice_metrics.audio_expires_at ? `scheduled expiry ${new Date(t.voice_metrics.audio_expires_at).toLocaleDateString()}` : "no retained audio clip is stored"}.</div>}{t.voice_metrics.audio_consent&&!t.voice_metrics.audio_deleted_at&&t.voice_metrics.audio_expires_at&&<button type="button" className="btn btn-sm btn-outline-danger" onClick={()=>deleteAudio(t)} disabled={busy}>Delete retained audio now</button>}</div>}<button className="btn btn-outline-primary mt-3" onClick={()=>retry(t)} disabled={busy}>Retry this question</button></section>)}<button className="btn btn-brand" onClick={()=>{setSession(null);setReport(null);setForm(initial);load();}}>New interview</button></>;
+  if (session) {
     return (
       <>
         <div className="d-flex justify-content-between align-items-center mb-3">
-          <h1 className="h4 fw-bold mb-0">{ROLES.find((r) => r.id === roleId).name} interview</h1>
-          <span className="badge text-bg-light border">Question {index + 1} of {questions.length}</span>
+          <div><h1 className="h3 fw-bold mb-1">{session.role} interview</h1><span className="badge text-bg-warning">{session.mode === "voice" ? "Voice practice · estimated delivery analysis" : "Text practice · mock scoring"}</span></div>
+          <button className="btn btn-outline-secondary" onClick={pause} disabled={busy}>Pause and save</button>
         </div>
-
-        <div className="progress mb-3" style={{ height: 6 }}>
-          <div className="progress-bar" style={{ width: `${(index / questions.length) * 100}%`, background: "var(--brand)" }} />
+        <div className="card-soft mb-3">
+          <div className="d-flex justify-content-between"><span className="badge text-bg-light">{label(activeTurn?.stage || "complete")}</span><span>{session.main_questions_asked}/{session.main_question_count} main questions</span></div>
+          <h2 className="h4 mt-3">{activeTurn?.question || "Interview complete"}</h2>
+          {activeTurn?.status === "active" && (session.mode === "voice" ? (
+            <VoiceAnswer key={activeTurn.id} question={activeTurn.question} value={answer} onChange={setAnswer} busy={busy} onSubmit={submit} />
+          ) : (
+            <>
+              <label className="form-label" htmlFor="interview-answer">Your answer</label>
+              <textarea id="interview-answer" className="form-control mb-3" rows="5" maxLength="12000" value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Use a real example. Avoid sharing private personal information." />
+              <button className="btn btn-brand" disabled={busy || (activeTurn.is_scored && !answer.trim())} onClick={() => submit()}>{busy ? "Saving…" : "Submit answer"}</button>
+            </>
+          ))}
         </div>
-
-        <div className="card-soft">
-          <div className="chat-box mb-3">
-            {turns.map((t, i) => (
-              <div key={i}>
-                <div className="bubble ai">{t.q}</div>
-                <div className="bubble me">{t.a}</div>
-              </div>
-            ))}
-            <div className="bubble ai"><strong>Q{index + 1}.</strong> {questions[index]}</div>
-            <div ref={endRef} />
+        {session.turns.filter((turn) => turn.status === "answered" && turn.is_scored).map((turn) => (
+          <div className="card-soft mb-2" key={turn.id}>
+            <strong>{turn.overall_score}/10 · {turn.feedback}</strong>
+            <p className="small text-secondary mb-0">{turn.score_explanation}</p>
+            {turn.voice_metrics && <p className="small mb-0">Delivery estimate: {turn.voice_metrics.words_per_minute} words/min · {turn.voice_metrics.filler_count} fillers · {turn.voice_metrics.pause_count} pauses · clarity {turn.voice_metrics.clarity_estimate}/10 · confidence cue estimate {turn.voice_metrics.confidence_estimate}/10</p>}
           </div>
-
-          <textarea
-            className="form-control mb-3"
-            rows={4}
-            placeholder="Type your answer here..."
-            value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
-          />
-          <div className="d-flex justify-content-between">
-            <button className="btn btn-outline-secondary" onClick={restart}>End interview</button>
-            <button className="btn btn-brand" onClick={submit} disabled={!answer.trim()}>
-              {index + 1 >= questions.length ? "Finish" : "Submit answer"}
-            </button>
-          </div>
-        </div>
+        ))}
       </>
     );
   }
-
-  const avg = Math.round((turns.reduce((s, t) => s + t.score, 0) / turns.length) * 10) / 10;
-
-  return (
-    <>
-      <h1 className="h3 fw-bold mb-1">Interview report</h1>
-      <p className="text-secondary mb-4">{ROLES.find((r) => r.id === roleId).name}</p>
-
-      <div className="card-soft d-flex align-items-center gap-4 flex-wrap mb-3">
-        <ScoreRing value={Math.round(avg * 10)} />
-        <div>
-          <div className="fw-bold fs-5">Overall: {avg}/10</div>
-          <div className="text-secondary">
-            {avg >= 8 ? "Excellent performance." : avg >= 6 ? "Good, with room to improve." : "Keep practicing, focus on detail."}
-          </div>
-        </div>
-        <button className="btn btn-brand ms-md-auto" onClick={restart}>Practice again</button>
-      </div>
-
-      {turns.map((t, i) => (
-        <div key={i} className="card-soft mb-3">
-          <div className="d-flex justify-content-between gap-3">
-            <div className="fw-semibold">Q{i + 1}. {t.q}</div>
-            <span className="badge text-bg-light border align-self-start">{t.score}/10</span>
-          </div>
-          <p className="my-2 text-secondary">{t.a}</p>
-          <div className="small"><i className="bi bi-chat-square-text text-primary me-1" />{t.feedback}</div>
-        </div>
-      ))}
-      <p className="text-secondary small">Note: scoring here is a placeholder. Real AI feedback comes once the backend is connected.</p>
-    </>
-  );
+  return <><h1 className="h3 fw-bold mb-1">Interview practice</h1><p className="text-secondary">Choose text or voice and review a saved rubric report.</p><div className="alert alert-info">AI_MODE=mock: questions come from a built-in sample and scores use simple text heuristics. Voice delivery measures are browser-derived estimates, not clinical or objective assessments. Content and delivery scores are shown separately.</div>{error&&<div role="alert" className="alert alert-danger">{error}</div>}<form className="card-soft mb-4" onSubmit={e=>{e.preventDefault();start();}}><label className="form-label" htmlFor="role">Target role</label><input id="role" className="form-control mb-3" maxLength="160" minLength="2" required value={form.role} onChange={set("role")} placeholder="e.g. Product Manager"/><div className="row g-3"><div className="col-md-4"><label className="form-label" htmlFor="mode">Interview mode</label><select id="mode" className="form-select" value={form.mode} onChange={set("mode")}><option value="text">Text</option><option value="voice">Voice</option></select></div>{[["level","Level",["Entry","Intermediate","Senior"]],["interview_type","Interview type",["mixed","hr","behavioral","technical","case_study","domain_specific","system_design"]],["difficulty","Difficulty",["easy","medium","hard"]],["persona","Interviewer style",["friendly","neutral","strict"]],["duration_minutes","Duration",[10,15,20,30,40]]].map(([key,title,opts])=><div className="col-md-4" key={key}><label className="form-label" htmlFor={key}>{title}</label><select id={key} className="form-select" value={form[key]} onChange={set(key)}>{opts.map(o=><option value={o} key={o}>{typeof o==="number"?`${o} minutes`:label(o)}</option>)}</select></div>)}</div><button className="btn btn-brand mt-4" disabled={busy}>{busy?"Starting…":"Start interview"}</button></form><h2 className="h5">Saved sessions</h2>{busy&&!sessions.length&&<p>Loading…</p>}{!sessions.length&&!busy&&!error&&<div className="card-soft text-secondary">No interviews yet. Choose a role above to start.</div>}{sessions.map(s=><div className="card-soft mb-2 d-flex justify-content-between align-items-center" key={s.id}><span><strong>{s.role}</strong> · {s.mode} · {s.status} · {s.created_at?.slice(0,10)}</span>{s.status==="paused"?<button className="btn btn-outline-primary" disabled={busy} onClick={()=>resume(s)}>Resume</button>:<button className="btn btn-outline-primary" disabled={busy} onClick={()=>open(s)}>{s.status==="completed"?"View report":"Open"}</button>}</div>)}</>;
 }

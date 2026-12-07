@@ -1,4 +1,4 @@
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/auth-context";
 
 export default function Profile() {
   const { user, logout } = useAuth();
@@ -26,7 +26,23 @@ export default function Profile() {
           <label className="form-label fw-medium">Email</label>
           <input className="form-control" value={user?.email || ""} disabled />
         </div>
-        <small className="text-secondary">Profile editing will be added later.</small>
+        <div className="mb-3">
+          <label className="form-label fw-medium">Field</label>
+          <input className="form-control" value={user?.field || "Not set"} disabled />
+        </div>
+        <div className="mb-3">
+          <label className="form-label fw-medium">Target role</label>
+          <input className="form-control" value={user?.target_role || "Not set"} disabled />
+        </div>
+        <div className="mb-3">
+          <label className="form-label fw-medium">Experience level</label>
+          <input className="form-control" value={user?.experience_level || "Not set"} disabled />
+        </div>
+        <div className="mb-3">
+          <label className="form-label fw-medium">Daily study time</label>
+          <input className="form-control" value={user?.daily_study_minutes ? `${user.daily_study_minutes} minutes` : "Not set"} disabled />
+        </div>
+        <small className="text-secondary">Update preparation details through onboarding.</small>
       </div>
 
       <button className="btn btn-outline-danger" onClick={logout}>

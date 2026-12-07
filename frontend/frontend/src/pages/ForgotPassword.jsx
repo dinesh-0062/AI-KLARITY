@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import AuthLayout from "../components/AuthLayout";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/auth-context";
 import { getAuthError } from "../lib/authErrors";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import AuthLayout from "../components/AuthLayout";
 import PasswordInput from "../components/PasswordInput";
 import GoogleButton from "../components/GoogleButton";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/auth-context";
 import { getAuthError } from "../lib/authErrors";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

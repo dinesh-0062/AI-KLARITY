@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-3.6-flash"
     MAX_UPLOAD_MB: int = 5
+    SANDBOX_SOCKET_PATH: str = "/run/sandbox/runner.sock"
+    JOB_MARKET_API_KEY: str | None = None
+    JOB_MARKET_API_URL: str | None = None
     SECRET_KEY: str = "local-development-only-change-before-deploying"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")

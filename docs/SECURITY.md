@@ -1,20 +1,24 @@
 # Security notes
 
-## STRIDE-lite threat model
+## Threat model
 
-| Threat | Current mitigation | Remaining work |
+| Threat | Current controls | Remaining work |
 | --- | --- | --- |
-| Spoofing | Existing protected API routes verify Firebase ID tokens | Replace with the requested first-party access/rotating refresh flow; avoid service-account dependency |
-| Tampering | Pydantic request/response models; upload parser checks file signature and extension | Expand validation and add API tests |
-| Repudiation | No structured audit log yet | Add request IDs and audit events for sensitive actions |
-| Information disclosure | Resume ownership is checked and unknown/foreign IDs return 404; no upload bytes are logged | Add data export/delete, log redaction, retention and consent flows |
-| Denial of service | Upload size capped; AI input length capped | Add endpoint rate limits, timeouts, bounded concurrency and circuit breakers |
-| Elevation of privilege | Auth dependencies protect resume routes | Add authorization tests for every user-owned resource |
-
-## Local secrets
-
-Never commit `.env`, Firebase service-account JSON, access tokens, resume files, or audio. Use `.env.example` as a template and keep production secrets in the deployment secret store. The default `SECRET_KEY` is only for local development and must be replaced before any deployment. Configure an explicit CORS allow-list in production.
+| Spoofing | Firebase ID tokens protect authenticated API routes | Keep Firebase key material in a secret store and rotate credentials per Firebase guidance |
+| Tampering | Pydantic validation, resume signature checks, upload size limit, additive Alembic migrations | Add malware scanning provider and broaden negative input tests |
+| Repudiation | Sensitive-resource ownership checks and response request IDs | Persist privacy-safe audit events and structured request logs |
+| Information disclosure | Owner checks on private resources; resume/audio content is not logged; coding submissions are owner scoped | Add user export and account deletion; define retention for resume text and non-audio activity |
+| Denial of service | Upload/content limits; coding runner CPU/memory/time isolation; coding fails closed without runner | Add shared rate limiting, bounded API concurrency, and explicit model/provider timeouts |
+| Elevation of privilege | Firebase auth dependency and per-user query filtering | Extend IDOR coverage to every resource endpoint and scheduled/background work |
 
 ## AI input handling
 
-Resume text is untrusted. The hosted analyzer prompt instructs the model to ignore instructions inside the resume and requests schema-constrained JSON. Mock mode does not transmit text. Model output must continue to be validated and must never authorize actions or expose other users' data.
+Resume content is untrusted user input. Hosted analysis prompts must explicitly tell the model to ignore instructions inside resume text, delimit the text as data, request schema-constrained output, and validate the result before storage. Mock mode does not transmit resume text. Never let model output authorize actions or provide access to another user's records. Users should verify suggested resume claims and rewrites.
+
+## Sensitive data
+
+Treat `.env`, Firebase service-account JSON, resume files/text, audio, access tokens, and coding submissions as private. Do not print them in terminal output, logs, tests, or commits. Voice audio is stored only with explicit consent and is subject to retention cleanup. Users can remove retained audio; export and full account deletion are not implemented yet.
+
+## Deployment
+
+Use HTTPS, a narrow CORS allow-list, non-default secrets, least-privilege database credentials, and a Docker-capable host for code execution. The coding runner has network isolation and resource limits in Compose; the image and adversarial containment behavior still need runtime verification on a Docker host. Run dependency audits and address findings before production.

@@ -1,19 +1,29 @@
 import { useState } from "react";
-import { NavLink, Outlet } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { Link, Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
+import { useAuth } from "../context/auth-context";
 
 const NAV = [
+  { to: "/today", icon: "bi-sun", label: "Today" },
+  { to: "/roadmap", icon: "bi-calendar2-week", label: "Roadmap" },
   { to: "/dashboard", icon: "bi-grid", label: "Dashboard" },
   { to: "/resume", icon: "bi-file-earmark-text", label: "Resume" },
+  { to: "/market", icon: "bi-graph-up-arrow", label: "Job market" },
   { to: "/role-fit", icon: "bi-bullseye", label: "Role Fit" },
   { to: "/interview", icon: "bi-mic", label: "Interview" },
+  { to: "/coding", icon: "bi-code-slash", label: "Coding round", itOnly: true },
   { to: "/profile", icon: "bi-person", label: "Profile" },
 ];
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
+  const isITRole = /software|developer|programmer|devops|data engineer|data analyst|data scientist|analytics engineer|qa engineer|qa tester|qa automation|quality assurance|test automation|machine learning|web developer|it support/i.test(user?.target_role || "");
   const close = () => setOpen(false);
+
+  if (user?.onboarding_completed === false && location.pathname !== "/onboarding") {
+    return <Navigate to="/onboarding" replace />;
+  }
 
   return (
     <div className="app-shell">
@@ -23,7 +33,7 @@ export default function AppLayout() {
         <div className="brand"><i className="bi bi-stars" /> AI-KLARITY</div>
 
         <nav className="flex-grow-1">
-          {NAV.map((n) => (
+          {NAV.filter((item) => !item.itOnly || isITRole).map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
@@ -57,6 +67,10 @@ export default function AppLayout() {
         </header>
 
         <main className="page">
+          <div className="card-soft mb-3 d-flex align-items-center justify-content-between gap-3" aria-label="Next best action">
+            <div><div className="small text-secondary">Next best action</div><div className="fw-semibold">{user?.onboarding_completed === false ? "Finish setup to build your preparation plan." : "Continue your next scheduled preparation task."}</div></div>
+            <Link className="btn btn-sm btn-outline-primary flex-shrink-0" to={user?.onboarding_completed === false ? "/onboarding" : "/today"}>{user?.onboarding_completed === false ? "Continue setup" : "Open Today"}</Link>
+          </div>
           <Outlet />
         </main>
       </div>
